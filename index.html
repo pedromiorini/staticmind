@@ -1,0 +1,1160 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>StaticMind — Demonstração de jogo visual</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            lab: {
+              bg: '#070b13',
+              card: '#0e1524',
+              panel: '#141e33',
+              border: '#1e2c47',
+              accent: '#38bdf8',
+              emerald: '#10b981',
+              amber: '#f59e0b',
+              rose: '#f43f5e',
+              violet: '#8b5cf6'
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    html, body {
+      background-color: #070b13;
+      color: #e2e8f0;
+      font-family: 'Inter', sans-serif;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .lab-grid-bg {
+      background-image:
+        linear-gradient(to right, rgba(56, 189, 248, 0.03) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(56, 189, 248, 0.03) 1px, transparent 1px);
+      background-size: 26px 26px;
+    }
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: transparent;
+      cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-runnable-track {
+      height: 8px;
+      border-radius: 999px;
+      background: #1e293b;
+      border: 1px solid #334155;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      margin-top: -7px;
+      background-color: #38bdf8;
+      height: 20px;
+      width: 20px;
+      border-radius: 50%;
+      box-shadow: 0 0 12px rgba(56, 189, 248, 0.7);
+    }
+    button { touch-action: manipulation; }
+    canvas {
+      touch-action: manipulation;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    /* Strict 100dvh Zero-Scroll mode when Arena is active */
+    body.arena-locked {
+      height: 100dvh;
+      max-height: 100dvh;
+      overflow: hidden;
+    }
+  </style>
+</head>
+<body class="lab-grid-bg min-h-screen flex flex-col justify-between selection:bg-sky-500/30 selection:text-sky-200">
+
+  <!-- COMPACT TOP TELEMETRY NAVBAR -->
+  <header id="main-header" class="border-b border-lab-border bg-lab-card/95 backdrop-blur-md z-40 shrink-0">
+    <div class="max-w-5xl mx-auto px-3 sm:px-5 py-2 flex items-center justify-between gap-2">
+      <!-- Brand -->
+      <div class="flex items-center gap-2 shrink-0">
+        <div class="w-7 h-7 rounded-lg bg-sky-500/15 border border-sky-400/30 flex items-center justify-center">
+          <svg class="w-4 h-4 text-sky-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3" />
+          </svg>
+        </div>
+        <span class="font-bold text-sm tracking-tight text-white hidden sm:inline">StaticMind <span class="text-sky-400 font-mono text-[11px]">v2.5</span></span>
+      </div>
+
+      <!-- 3-Tab Navigation -->
+      <nav class="flex items-center gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800">
+        <button id="nav-step-1" onclick="navTo(1)" class="px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold transition bg-sky-500/20 text-sky-300 border border-sky-500/40">
+          1. Configuração
+        </button>
+        <button id="nav-step-2" onclick="navTo(2)" class="px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold transition text-slate-400 hover:text-slate-200">
+          2. Jogo
+        </button>
+        <button id="nav-step-3" onclick="navTo(3)" class="px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold transition text-slate-400 hover:text-slate-200">
+          3. Resumo
+        </button>
+      </nav>
+
+      <!-- Quick Audio Mute/Status -->
+      <button id="btn-emergency-mute" onclick="toggleMuteAudio()" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-950 hover:bg-slate-900 border border-slate-800 text-[11px] font-mono transition shrink-0">
+        <span id="audio-led" class="w-2 h-2 rounded-full bg-slate-500"></span>
+        <span id="audio-status-text" class="text-slate-400">SOM OFF</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- NON-BLOCKING TOAST CONTAINER -->
+  <div id="toast-container" aria-live="polite" class="fixed top-14 right-3 left-3 sm:left-auto sm:max-w-sm z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- CONFIGURAÇÃO DO JOGO -->
+  <main id="stage-1" class="max-w-5xl w-full mx-auto px-3 sm:px-6 py-4 flex-grow space-y-4">
+    <div class="rounded-2xl bg-lab-card border border-lab-border p-4 sm:p-5 shadow-lg space-y-2">
+      <span class="text-[11px] font-mono uppercase tracking-wider text-sky-400 font-semibold">Demonstração interativa</span>
+      <h1 class="text-lg sm:text-xl font-bold text-white">Encontre a tríade escondida</h1>
+      <p class="text-xs text-slate-300 leading-relaxed">Observe o campo visual e indique o quadrante em que aparece a sequência de três caracteres. Algumas rodadas não têm alvo. Este jogo é apenas uma demonstração: os resultados descrevem somente as respostas nesta sessão.</p>
+    </div>
+
+    <aside id="privacy-notice" class="rounded-xl bg-amber-500/10 border border-amber-400/40 p-3.5 text-xs text-slate-200 space-y-1.5" aria-label="Aviso sobre armazenamento e recursos externos">
+      <strong class="text-amber-200">Dados e recursos externos</strong>
+      <p>As rodadas concluídas ficam salvas no armazenamento local deste navegador, neste dispositivo, até você limpar o histórico ou apagar os dados do site. O jogo não envia nem exporta os resultados.</p>
+      <p>Esta página carrega Tailwind CSS de <span class="font-mono">cdn.tailwindcss.com</span> e fontes Inter/JetBrains Mono do Google Fonts. Esses serviços recebem as solicitações técnicas necessárias para entregar os arquivos, como endereço IP e informações do navegador; os resultados do jogo não são enviados a eles.</p>
+    </aside>
+
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <section class="rounded-2xl bg-lab-card border border-lab-border p-4 sm:p-5 space-y-4" aria-labelledby="audio-settings-heading">
+        <div>
+          <h2 id="audio-settings-heading" class="text-sm font-bold text-white">Som e nível digital</h2>
+          <p class="text-xs text-slate-400 mt-1">O ganho é um ajuste do sinal digital, não uma medição do volume acústico. O volume percebido depende do aparelho e dos fones.</p>
+        </div>
+        <div class="flex items-center justify-between text-xs">
+          <label for="output-gain-slider" class="text-slate-300 font-medium">Ganho digital</label>
+          <span id="output-gain-display" class="font-mono font-bold text-sky-300">-30 dB</span>
+        </div>
+        <input id="output-gain-slider" type="range" min="-42" max="-18" step="1" value="-30" oninput="updateOutputGain(this.value)" class="w-full" aria-label="Ajuste de ganho digital" />
+        <p class="text-[11px] text-slate-500">Comece com o volume do aparelho baixo. Diminua ou interrompa se o áudio incomodar.</p>
+        <div class="pt-3 border-t border-slate-800 space-y-2.5">
+          <h3 class="text-xs font-mono uppercase text-violet-400 font-semibold">Modo de som</h3>
+          <label onclick="selectRegime('A')" id="card-regime-A" role="radio" tabindex="0" aria-checked="true" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();selectRegime('A')}" class="block cursor-pointer p-3 rounded-xl bg-sky-500/10 border-2 border-sky-400 transition">
+            <div class="flex items-center gap-2"><span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-sky-500 text-slate-950">A</span><span class="font-bold text-white text-sm">Ruído rosa</span></div>
+            <p class="text-xs text-slate-300 mt-1">Som contínuo sintetizado.</p>
+          </label>
+          <label onclick="selectRegime('B')" id="card-regime-B" role="radio" tabindex="0" aria-checked="false" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();selectRegime('B')}" class="block cursor-pointer p-3 rounded-xl bg-slate-900/80 border border-slate-800 hover:border-slate-700 transition">
+            <div class="flex items-center gap-2"><span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40">B</span><span class="font-bold text-white text-sm">Estática modulada</span></div>
+            <p class="text-xs text-slate-400 mt-1">Ruído sintetizado com variação de intensidade.</p>
+          </label>
+          <label onclick="selectRegime('C')" id="card-regime-C" role="radio" tabindex="0" aria-checked="false" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();selectRegime('C')}" class="block cursor-pointer p-3 rounded-xl bg-slate-900/80 border border-slate-800 hover:border-slate-700 transition">
+            <div class="flex items-center gap-2"><span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-slate-700 text-slate-200">C</span><span class="font-bold text-white text-sm">Silêncio</span></div>
+            <p class="text-xs text-slate-400 mt-1">Jogue sem som de fundo.</p>
+          </label>
+        </div>
+      </section>
+
+      <section class="rounded-2xl bg-lab-card border border-lab-border p-4 sm:p-5 flex flex-col justify-between space-y-4">
+        <div class="space-y-2">
+          <h2 class="text-sm font-bold text-white">Duração da rodada</h2>
+          <p class="text-xs text-slate-400">Escolha quantas tentativas deseja jogar.</p>
+          <div class="grid grid-cols-2 gap-2 pt-2">
+            <button type="button" id="btn-len-12" onclick="selectSessionLength(12)" class="py-2 px-3 rounded-xl bg-sky-500/15 border border-sky-400 text-sky-200 text-xs font-semibold text-center transition">Curta (12 tentativas)</button>
+            <button type="button" id="btn-len-24" onclick="selectSessionLength(24)" class="py-2 px-3 rounded-xl bg-slate-900 border border-slate-800 text-slate-400 text-xs font-semibold text-center transition">Longa (24 tentativas)</button>
+          </div>
+        </div>
+        <div class="rounded-xl bg-slate-950/80 border border-slate-800 p-3 text-xs text-slate-300">
+          <span class="text-slate-500">HISTÓRICO LOCAL</span>
+          <span id="stage1-history-count" class="block text-emerald-300 font-bold text-sm mt-1">0 rodadas salvas</span>
+        </div>
+        <button onclick="startTrainingSession()" class="w-full py-3.5 px-6 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-500 hover:from-sky-400 hover:to-indigo-400 text-white font-bold text-sm shadow-lg shadow-sky-500/25 transition flex items-center justify-center gap-2">
+          <span>Iniciar jogo</span>
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M13 7l5 5m0 0l-5 5m5-5H6"/></svg>
+        </button>
+      </section>
+    </div>
+  </main>
+
+  <!-- ======================================================================= -->
+  <!-- STAGE 2: STRICT 100dvh ZERO-SCROLL MOBILE-FIRST ARENA                   -->
+  <!-- ======================================================================= -->
+  <section id="stage-2" class="hidden flex-1 flex flex-col justify-between max-w-2xl w-full mx-auto px-3 py-2 overflow-hidden">
+    
+    <!-- TOP PROGRESS & TARGET CARD (ALWAYS VISIBLE WITHOUT SCROLL) -->
+    <div class="space-y-1.5 shrink-0">
+      <!-- Progress Strip -->
+      <div class="flex items-center justify-between text-[11px] font-mono px-1">
+        <span id="arena-trial-counter" class="px-2 py-0.5 rounded bg-slate-900 border border-slate-800 text-sky-300 font-bold">Trial 0/12</span>
+        <span id="trial-feedback-pill" aria-live="polite" class="px-2.5 py-0.5 rounded font-bold bg-slate-900 text-slate-400 border border-slate-800">PRONTO</span>
+        <div class="flex items-center gap-2">
+          <span id="arena-timer-display" class="text-slate-400">00:00</span>
+          <button onclick="finishBlockEarly()" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 font-sans font-medium border border-slate-700">
+            Encerrar
+          </button>
+        </div>
+      </div>
+
+      <!-- Fixed Reference Target Card -->
+      <div class="rounded-xl bg-lab-card border border-sky-500/40 px-3.5 py-2 flex items-center justify-between shadow-md">
+        <div class="flex items-center gap-2.5">
+          <span class="text-[11px] font-mono uppercase tracking-wider text-slate-400">BUSQUE A TRÍADE:</span>
+          <span id="hud-target-trigram" class="font-mono text-xl sm:text-2xl font-extrabold tracking-[0.25em] text-sky-300 bg-slate-950 px-3 py-0.5 rounded-lg border border-sky-500/30">---</span>
+        </div>
+        <div class="text-right font-mono text-[10px] leading-tight">
+          <span class="text-slate-500 block">DIFICULDADE</span>
+          <span id="arena-snr-value" class="text-emerald-400 font-bold text-xs">SNR 36%</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- CENTRAL RESPONSIVE CANVAS (TAKES EXACT REMAINING VIEWPORT SPACE) -->
+    <div id="canvas-wrapper" class="relative flex-1 w-full my-1.5 rounded-xl overflow-hidden bg-slate-950 border border-slate-800 shadow-inner min-h-0">
+      <canvas id="arena-canvas" class="w-full h-full block cursor-crosshair"></canvas>
+
+      <!-- Subtle Quadrant Crosshair Guides -->
+      <div class="pointer-events-none absolute inset-0 grid grid-cols-2 grid-rows-2">
+        <div class="border-r border-b border-slate-800/45 p-1.5 flex items-start justify-start">
+          <span class="px-1.5 py-0.5 rounded bg-slate-950/75 border border-slate-800/80 font-mono text-[10px] text-slate-500">Q1</span>
+        </div>
+        <div class="border-b border-slate-800/45 p-1.5 flex items-start justify-end">
+          <span class="px-1.5 py-0.5 rounded bg-slate-950/75 border border-slate-800/80 font-mono text-[10px] text-slate-500">Q2</span>
+        </div>
+        <div class="border-r border-slate-800/45 p-1.5 flex items-end justify-start">
+          <span class="px-1.5 py-0.5 rounded bg-slate-950/75 border border-slate-800/80 font-mono text-[10px] text-slate-500">Q3</span>
+        </div>
+        <div class="p-1.5 flex items-end justify-end">
+          <span class="px-1.5 py-0.5 rounded bg-slate-950/75 border border-slate-800/80 font-mono text-[10px] text-slate-500">Q4</span>
+        </div>
+      </div>
+
+      <!-- Start Overlay -->
+      <div id="arena-start-overlay" class="absolute inset-0 bg-slate-950/92 backdrop-blur-sm flex flex-col items-center justify-center p-4 text-center space-y-3 z-20">
+        <div class="w-11 h-11 rounded-xl bg-sky-500/20 border border-sky-400/40 flex items-center justify-center text-sky-400">
+          <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+        </div>
+        <div class="max-w-sm space-y-1.5">
+          <h2 class="text-base font-bold text-white">Como jogar</h2>
+          <p class="text-xs text-slate-300 leading-relaxed">
+            1. Olhe para a cruz <strong class="text-sky-400">(+)</strong> no centro.<br/>
+            2. Se encontrar a tríade, toque no <strong>quadrante (Q1–Q4)</strong>.<br/>
+            3. Se não houver tríade, toque em <strong class="text-amber-300">NENHUM PADRÃO</strong>.
+          </p>
+        </div>
+        <button onclick="beginActiveTrials()" class="px-7 py-3 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold text-sm transition shadow-lg shadow-sky-500/30">
+          Começar Agora
+        </button>
+      </div>
+    </div>
+
+    <!-- ERGONOMIC THUMB-ZONE CONTROLS (2x2 QUADRANT GRID + WIDE CATCH BUTTON) -->
+    <div class="shrink-0 space-y-1.5 pt-0.5">
+      <div class="grid grid-cols-2 gap-1.5">
+        <button onclick="submitQuadrantResponse(1)" class="py-2.5 sm:py-3 px-3 rounded-xl bg-slate-900 active:bg-sky-500/30 hover:bg-slate-800 border border-slate-700 text-slate-100 font-mono text-xs font-bold transition flex items-center justify-center gap-2">
+          <span class="px-1.5 py-0.5 rounded bg-slate-800 text-sky-400 text-[11px]">1</span>
+          <span>Q1 Sup-Esq</span>
+        </button>
+        <button onclick="submitQuadrantResponse(2)" class="py-2.5 sm:py-3 px-3 rounded-xl bg-slate-900 active:bg-sky-500/30 hover:bg-slate-800 border border-slate-700 text-slate-100 font-mono text-xs font-bold transition flex items-center justify-center gap-2">
+          <span class="px-1.5 py-0.5 rounded bg-slate-800 text-sky-400 text-[11px]">2</span>
+          <span>Q2 Sup-Dir</span>
+        </button>
+        <button onclick="submitQuadrantResponse(3)" class="py-2.5 sm:py-3 px-3 rounded-xl bg-slate-900 active:bg-sky-500/30 hover:bg-slate-800 border border-slate-700 text-slate-100 font-mono text-xs font-bold transition flex items-center justify-center gap-2">
+          <span class="px-1.5 py-0.5 rounded bg-slate-800 text-sky-400 text-[11px]">3</span>
+          <span>Q3 Inf-Esq</span>
+        </button>
+        <button onclick="submitQuadrantResponse(4)" class="py-2.5 sm:py-3 px-3 rounded-xl bg-slate-900 active:bg-sky-500/30 hover:bg-slate-800 border border-slate-700 text-slate-100 font-mono text-xs font-bold transition flex items-center justify-center gap-2">
+          <span class="px-1.5 py-0.5 rounded bg-slate-800 text-sky-400 text-[11px]">4</span>
+          <span>Q4 Inf-Dir</span>
+        </button>
+      </div>
+
+      <button id="btn-catch-trial" onclick="submitCatchResponse()" class="w-full py-3 px-4 rounded-xl bg-amber-500/15 active:bg-amber-500/30 hover:bg-amber-500/25 border border-amber-500/50 text-amber-300 font-mono text-xs sm:text-sm font-extrabold tracking-wide transition flex items-center justify-center gap-2">
+        <span>NENHUM PADRÃO (Catch)</span>
+        <span class="hidden sm:inline text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-200">ESPAÇO</span>
+      </button>
+    </div>
+  </section>
+
+  <!-- RESUMO DA RODADA -->
+  <section id="stage-3" class="hidden max-w-5xl w-full mx-auto px-3 sm:px-6 py-4 flex-grow space-y-4">
+    <div class="rounded-2xl bg-lab-card border border-lab-border p-4 sm:p-6 shadow-xl space-y-3">
+      <span class="text-[11px] font-mono uppercase tracking-wider text-sky-400 font-semibold">Demonstração de jogo</span>
+      <h2 class="text-xl sm:text-2xl font-extrabold text-white">Resumo da rodada</h2>
+      <p class="text-xs text-slate-400">Estes números descrevem apenas as respostas desta rodada e não são uma avaliação de saúde ou de capacidade cognitiva.</p>
+      <p id="summary-empty" class="text-sm text-slate-300">Conclua uma rodada para ver o resumo.</p>
+      <div id="summary-stats" class="hidden grid grid-cols-2 md:grid-cols-5 gap-3">
+        <div class="p-3 rounded-xl bg-slate-950/80 border border-slate-800"><span class="text-[10px] font-mono uppercase text-slate-400">RESPOSTAS CORRETAS</span><div id="summary-correct" class="text-xl font-bold font-mono text-emerald-300">—</div></div>
+        <div class="p-3 rounded-xl bg-slate-950/80 border border-slate-800"><span class="text-[10px] font-mono uppercase text-slate-400">TENTATIVAS</span><div id="summary-trials" class="text-xl font-bold font-mono text-slate-100">—</div></div>
+        <div class="p-3 rounded-xl bg-slate-950/80 border border-slate-800"><span class="text-[10px] font-mono uppercase text-slate-400">ACERTOS NA RODADA</span><div id="summary-accuracy" class="text-xl font-bold font-mono text-sky-300">—</div></div>
+        <div class="p-3 rounded-xl bg-slate-950/80 border border-slate-800"><span class="text-[10px] font-mono uppercase text-slate-400">ACERTOS DE ALVO</span><div id="summary-hits" class="text-xl font-bold font-mono text-emerald-300">—</div></div>
+        <div class="p-3 rounded-xl bg-slate-950/80 border border-slate-800"><span class="text-[10px] font-mono uppercase text-slate-400">TEMPO MÉDIO DE RESPOSTA</span><div id="summary-rt" class="text-xl font-bold font-mono text-violet-300">—</div></div>
+      </div>
+      <p id="summary-mode" class="hidden text-xs text-slate-400"></p>
+    </div>
+
+    <div class="rounded-2xl bg-lab-card border border-lab-border p-4 sm:p-5 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div><h3 class="text-sm font-bold text-white">Histórico neste navegador</h3><p class="text-[11px] text-slate-400">Os dados permanecem neste dispositivo até serem apagados.</p></div>
+        <button onclick="clearStoredHistory()" class="px-2.5 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 text-[11px] font-mono transition">Limpar histórico</button>
+      </div>
+      <div class="overflow-x-auto max-h-64">
+        <table class="w-full text-left border-collapse font-mono text-[11px]">
+          <thead><tr class="border-b border-slate-800 text-slate-400"><th class="py-2 px-2">Data</th><th class="py-2 px-2">Modo</th><th class="py-2 px-2">Corretas</th><th class="py-2 px-2">Acertos</th><th class="py-2 px-2">Tempo médio</th></tr></thead>
+          <tbody id="history-tbody" class="divide-y divide-slate-800/60 text-slate-200"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="pb-4 flex justify-center">
+      <button onclick="switchStage(1)" class="w-full sm:w-auto px-8 py-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm shadow-lg shadow-emerald-500/20 transition">Voltar à configuração</button>
+    </div>
+  </section>
+
+  <!-- AVISO DE ÁUDIO E RODADA -->
+  <footer id="main-footer" class="border-t border-lab-border bg-lab-card/60 py-3 px-4 text-[11px] text-slate-500 shrink-0">
+    <div class="max-w-5xl mx-auto text-center">Jogo demonstrativo, sem finalidade de avaliação ou treinamento clínico. O volume acústico varia conforme aparelho e fones; pare se houver desconforto. Imagens mudam rapidamente.</div>
+  </footer>
+
+  <!-- ======================================================================= -->
+  <!-- JAVASCRIPT ENGINE                                                       -->
+  <!-- ======================================================================= -->
+  <script>
+    const STORAGE_KEY = 'staticmind_demo_history_v1';
+
+    const state = {
+      stage: 1,
+      audioCtx: null,
+      noiseNode: null,
+      gainNode: null,
+      lfoOscillator: null,
+      lfoGain: null,
+      isAudioPlaying: false,
+      isMuted: false,
+      outputGainDb: -30,
+      regime: 'A',
+
+      isSessionActive: false,
+      phase: 'idle', // 'idle' | 'fixation' | 'stimulus' | 'feedback'
+      totalTrialsPlanned: 12,
+      currentTrialIndex: 0,
+      snrPercent: 36,
+      minSnrReached: 36,
+      consecutiveHits: 0,
+      snrHistory: [36],
+
+      sessionStartTime: 0,
+      timerInterval: null,
+      stimulusOnsetTime: 0,
+      fixationTimer: null,
+      currentTrial: null,
+      trialsLog: [],
+      sessionHistory: [],
+      animFrameId: null
+    };
+
+    const TRIGRAMS = [
+      'K7M', 'R4N', 'Z8B', 'H2V', 'T9P', 'W5L', 'E3Y', 'A6F', 'Q4D', 'X7G',
+      'N9K', 'B2M', 'V6R', 'P8Z', 'L3H', 'Y7T', 'F5W', 'D4E', 'G8A', 'M2Q'
+    ];
+    const DISTRACTOR_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+    // Carrega somente o histórico próprio desta versão de demonstração.
+    function loadStoredHistory() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        const parsed = raw ? JSON.parse(raw) : [];
+        if (Array.isArray(parsed)) {
+          state.sessionHistory = parsed.filter(h => h && Number.isInteger(h.id) && ['A', 'B', 'C'].includes(h.regime) && h.summary && Number.isFinite(h.summary.correct) && Number.isFinite(h.summary.trials) && Number.isFinite(h.summary.meanRt));
+        }
+      } catch (e) {
+        console.warn('Erro ao ler histórico local:', e);
+      }
+      updateHistoryBadges();
+    }
+
+    function saveStoredHistory() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state.sessionHistory));
+      } catch (e) {
+        console.warn('Erro ao salvar histórico local:', e);
+      }
+      updateHistoryBadges();
+    }
+
+    function updateHistoryBadges() {
+      const countEl = document.getElementById('stage1-history-count');
+      if (countEl) {
+        const n = state.sessionHistory.length;
+        countEl.textContent = n === 1 ? '1 rodada salva' : `${n} rodadas salvas`;
+      }
+    }
+
+    function triggerHaptic(pattern = 15) {
+      if (navigator.vibrate) {
+        try { navigator.vibrate(pattern); } catch (e) {}
+      }
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      const colors = {
+        info: 'bg-slate-900/95 border-sky-500/50 text-sky-200',
+        success: 'bg-slate-900/95 border-emerald-500/50 text-emerald-200',
+        warning: 'bg-slate-900/95 border-amber-500/50 text-amber-200',
+        error: 'bg-slate-900/95 border-rose-500/50 text-rose-200'
+      };
+      toast.className = `pointer-events-auto px-3.5 py-2.5 rounded-xl border shadow-xl text-xs font-medium backdrop-blur-md transition-all duration-300 ${colors[type] || colors.info}`;
+      toast.textContent = message;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        setTimeout(() => toast.remove(), 300);
+      }, 2800);
+    }
+
+    /**
+     * STAGE NAVIGATION WITH 100dvh ZERO-SCROLL LOCK ON ARENA
+     */
+    function switchStage(stageNum) {
+      state.stage = stageNum;
+      const body = document.body;
+      const footer = document.getElementById('main-footer');
+
+      if (stageNum === 2) {
+        body.classList.add('arena-locked');
+        footer.classList.add('hidden');
+      } else {
+        body.classList.remove('arena-locked');
+        footer.classList.remove('hidden');
+      }
+
+      [1, 2, 3].forEach(num => {
+        const sec = document.getElementById(`stage-${num}`);
+        const pill = document.getElementById(`nav-step-${num}`);
+        if (num === stageNum) {
+          sec.classList.remove('hidden');
+          pill.className = 'px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold transition bg-sky-500/20 text-sky-300 border border-sky-500/40';
+        } else {
+          sec.classList.add('hidden');
+          pill.className = 'px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold transition text-slate-400 hover:text-slate-200';
+        }
+      });
+
+      if (stageNum === 2) {
+        requestAnimationFrame(() => resizeArenaCanvas());
+      } else if (stageNum === 3) {
+        renderSummary();
+      }
+    }
+
+    function abortSession(msg) {
+      clearTimeout(state.fixationTimer); clearTimeout(state.feedbackTimer); clearInterval(state.timerInterval);
+      state.isSessionActive = false; state.phase = 'idle';
+      stopAudioStream(true);
+      if (msg) showToast(msg, 'warning');
+    }
+    function navTo(n) {
+      if (n === state.stage) return;
+      if (n === 2) return startTrainingSession();
+      if (state.stage === 2) abortSession(state.trialsLog.length ? 'Sessão interrompida e descartada.' : '');
+      else if (state.isAudioPlaying) stopAudioStream(true);
+      switchStage(n);
+    }
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) return;
+      if (state.stage === 2) { abortSession('Sessão interrompida ao sair do app.'); switchStage(1); }
+      else stopAudioStream(true);
+    });
+
+    /**
+     * WEB AUDIO API SYNTHESIS ENGINE
+     */
+    function initAudioEngine() {
+      if (!state.audioCtx) {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        state.audioCtx = new AudioContextClass();
+      }
+      if (state.audioCtx.state === 'suspended') {
+        state.audioCtx.resume();
+      }
+    }
+
+    function dbfsToLinearGain(dbfs) {
+      return Math.pow(10, dbfs / 20);
+    }
+
+    function getTargetDbfs(mode) {
+      return state.outputGainDb;
+    }
+
+    function startAudioStream(mode = 'training') {
+      try {
+        initAudioEngine();
+        stopAudioStream(false);
+
+        if (mode === 'training' && state.regime === 'C') {
+          updateAudioBadge(false, 'SILÊNCIO');
+          return;
+        }
+
+        const ctx = state.audioCtx;
+        const isB = mode === 'training' && state.regime === 'B';
+        const bufferSize = ctx.sampleRate * 3;
+        const noiseBuffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+        const output = noiseBuffer.getChannelData(0);
+
+        let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+        for (let i = 0; i < bufferSize; i++) {
+          const white = Math.random() * 2 - 1;
+          if (mode === 'training' && state.regime === 'B') {
+            const crackle = Math.random() > 0.996 ? (Math.random() * 2 - 1) * 2.4 : 0;
+            output[i] = (white * 0.45 + crackle) * 0.6;
+          } else {
+            b0 = 0.99886 * b0 + white * 0.0555179;
+            b1 = 0.99332 * b1 + white * 0.0750759;
+            b2 = 0.96900 * b2 + white * 0.1538520;
+            b3 = 0.86650 * b3 + white * 0.3104856;
+            b4 = 0.55000 * b4 + white * 0.5329522;
+            b5 = -0.7616 * b5 - white * 0.0168980;
+            output[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.045;
+            b6 = white * 0.115926;
+          }
+        }
+
+        if (isB) { // passa-banda no buffer, para igualar o RMS depois
+          const w0 = 2*Math.PI*1450/ctx.sampleRate, al = Math.sin(w0)/2.8, a0 = 1+al;
+          let x1=0,x2=0,y1=0,y2=0;
+          for (let i=0;i<bufferSize;i++){ const x=output[i]; const y=(al*x-al*x2+2*Math.cos(w0)*y1-(1-al)*y2)/a0; x2=x1;x1=x;y2=y1;y1=y; output[i]=y; }
+        }
+        let sq=0; for (let i=0;i<bufferSize;i++) sq+=output[i]*output[i];
+        const k=0.08/Math.sqrt(sq/bufferSize); for (let i=0;i<bufferSize;i++) output[i]*=k;
+
+        const source = ctx.createBufferSource();
+        source.buffer = noiseBuffer;
+        source.loop = true;
+
+        const gainNode = ctx.createGain();
+        const targetDbfs = getTargetDbfs(mode);
+        gainNode.gain.setValueAtTime(state.isMuted ? 0 : dbfsToLinearGain(targetDbfs), ctx.currentTime);
+
+        if (mode === 'training' && state.regime === 'B') {
+          const lfo = ctx.createOscillator();
+          lfo.type = 'sine';
+          lfo.frequency.value = 1.8;
+
+          const lfoGain = ctx.createGain();
+          lfoGain.gain.value = state.isMuted ? 0 : dbfsToLinearGain(targetDbfs) * 0.45;
+
+          lfo.connect(lfoGain);
+          lfoGain.connect(gainNode.gain);
+          lfo.start();
+
+          source.connect(gainNode);
+          state.lfoOscillator = lfo;
+          state.lfoGain = lfoGain;
+        } else {
+          source.connect(gainNode);
+        }
+
+        const lim = ctx.createWaveShaper(), c = dbfsToLinearGain(-18);
+        lim.curve = Float32Array.from({length:4097},(_,i)=>Math.max(-c,Math.min(c,i/2048-1)));
+        gainNode.connect(lim); lim.connect(ctx.destination);
+        source.start();
+
+        state.noiseNode = source;
+        state.gainNode = gainNode;
+        state.isAudioPlaying = true;
+
+        const label = mode === 'calib'
+          ? `${targetDbfs.toFixed(0)} dBFS`
+          : `MODO ${state.regime} • ${state.outputGainDb} dB`;
+        updateAudioBadge(true, label);
+      } catch (err) {
+        console.error(err);
+      }
+    }
+
+    function stopAudioStream(updateUI = true) {
+      if (state.noiseNode) {
+        try { state.noiseNode.stop(); state.noiseNode.disconnect(); } catch (e) {}
+        state.noiseNode = null;
+      }
+      if (state.lfoOscillator) {
+        try { state.lfoOscillator.stop(); state.lfoOscillator.disconnect(); } catch (e) {}
+        state.lfoOscillator = null;
+      }
+      state.lfoGain = null;
+      state.isAudioPlaying = false;
+      if (updateUI) {
+        updateAudioBadge(false, 'SOM OFF');
+
+      }
+    }
+
+    function updateAudioBadge(active, text) {
+      const led = document.getElementById('audio-led');
+      const label = document.getElementById('audio-status-text');
+      label.textContent = text;
+      if (active && !state.isMuted) {
+        led.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-ping';
+        label.className = 'text-emerald-300 font-bold';
+      } else {
+        led.className = 'w-2 h-2 rounded-full bg-slate-500';
+        label.className = 'text-slate-400';
+      }
+    }
+
+    function toggleMuteAudio() {
+      triggerHaptic(10);
+      state.isMuted = !state.isMuted;
+      if (state.gainNode && state.audioCtx) {
+        const target = state.isMuted ? 0 : dbfsToLinearGain(getTargetDbfs(state.stage === 2 ? 'training' : 'calib'));
+        state.gainNode.gain.setTargetAtTime(target, state.audioCtx.currentTime, 0.03);
+        if (state.lfoGain) state.lfoGain.gain.setTargetAtTime(target*0.45, state.audioCtx.currentTime, 0.03);
+      }
+      updateAudioBadge(state.isAudioPlaying && !state.isMuted, state.isMuted ? 'MUDO' : (state.isAudioPlaying ? 'SOM ON' : 'SOM OFF'));
+    }
+
+    /**
+     * STAGE 1 CONTROLS
+     */
+    function updateOutputGain(val) {
+      state.outputGainDb = parseInt(val, 10);
+      document.getElementById('output-gain-display').textContent = `${state.outputGainDb} dB`;
+      if (state.isAudioPlaying && state.gainNode && state.audioCtx && !state.isMuted) {
+        state.gainNode.gain.setTargetAtTime(dbfsToLinearGain(state.outputGainDb), state.audioCtx.currentTime, 0.02);
+      }
+    }
+
+    function selectRegime(regime) {
+      state.regime = regime;
+      ['A', 'B', 'C'].forEach(r => {
+        const card = document.getElementById(`card-regime-${r}`);
+        const selected = r === regime;
+        card.setAttribute('aria-checked', String(selected));
+        card.className = selected
+          ? 'block cursor-pointer p-3 rounded-xl bg-sky-500/10 border-2 border-sky-400 transition'
+          : 'block cursor-pointer p-3 rounded-xl bg-slate-900/80 border border-slate-800 hover:border-slate-700 transition';
+      });
+      triggerHaptic(10);
+    }
+    function selectSessionLength(len) {
+      triggerHaptic(10);
+      state.totalTrialsPlanned = len;
+      const b12 = document.getElementById('btn-len-12');
+      const b24 = document.getElementById('btn-len-24');
+      if (len === 12) {
+        b12.className = 'py-2 px-3 rounded-xl bg-sky-500/15 border border-sky-400 text-sky-200 text-xs font-semibold text-center transition';
+        b24.className = 'py-2 px-3 rounded-xl bg-slate-900 border border-slate-800 text-slate-400 text-xs font-semibold text-center transition';
+      } else {
+        b24.className = 'py-2 px-3 rounded-xl bg-sky-500/15 border border-sky-400 text-sky-200 text-xs font-semibold text-center transition';
+        b12.className = 'py-2 px-3 rounded-xl bg-slate-900 border border-slate-800 text-slate-400 text-xs font-semibold text-center transition';
+      }
+    }
+
+    /**
+     * =========================================================================
+     * STAGE 2: 100dvh ZERO-SCROLL MOBILE ARENA
+     * =========================================================================
+     */
+    function startTrainingSession() {
+      triggerHaptic(20);
+
+      state.currentTrialIndex = 0;
+      state.trialsLog = [];
+      state.snrPercent = 36;
+      state.minSnrReached = 36;
+      state.consecutiveHits = 0;
+      state.snrHistory = [36];
+      state.isSessionActive = false;
+      state.phase = 'idle';
+
+      document.getElementById('hud-target-trigram').textContent = '---';
+      document.getElementById('arena-trial-counter').textContent = `Trial 0/${state.totalTrialsPlanned}`;
+      document.getElementById('arena-snr-value').textContent = `SNR 36%`;
+      document.getElementById('arena-timer-display').textContent = '00:00';
+      document.getElementById('arena-start-overlay').classList.remove('hidden');
+
+      switchStage(2);
+      startAudioStream('training');
+    }
+
+    function beginActiveTrials() {
+      triggerHaptic(20);
+      document.getElementById('arena-start-overlay').classList.add('hidden');
+      state.isSessionActive = true;
+      const n = state.totalTrialsPlanned, nc = Math.round(n * 0.3);
+      state.schedule = Array.from({length:n},(_,i)=> i < nc ? 0 : ((i - nc) % 4) + 1);
+      for (let i=n-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [state.schedule[i],state.schedule[j]]=[state.schedule[j],state.schedule[i]]; }
+      state.sessionStartTime = performance.now();
+
+      clearInterval(state.timerInterval);
+      state.timerInterval = setInterval(() => {
+        if (!state.isSessionActive) return;
+        const sec = Math.floor((performance.now() - state.sessionStartTime) / 1000);
+        const mm = String(Math.floor(sec / 60)).padStart(2, '0');
+        const ss = String(sec % 60).padStart(2, '0');
+        document.getElementById('arena-timer-display').textContent = `${mm}:${ss}`;
+      }, 500);
+
+      resizeArenaCanvas();
+      if (!state.animFrameId) {
+        renderArenaLoop();
+      }
+      prepareNextTrialWithFixation();
+    }
+
+    function resizeArenaCanvas() {
+      const wrapper = document.getElementById('canvas-wrapper');
+      const canvas = document.getElementById('arena-canvas');
+      if (!wrapper || !canvas) return;
+      const rect = wrapper.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) return;
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = rect.width * dpr;
+      canvas.height = rect.height * dpr;
+      state.grain = makeGrain(canvas.width, canvas.height, dpr);
+    }
+
+    function makeGrain(W, H, dpr) {
+      return Array.from({length:6}, () => {
+        const c = document.createElement('canvas'); c.width = W; c.height = H;
+        const g = c.getContext('2d'); g.fillStyle = '#05080f'; g.fillRect(0,0,W,H);
+        for (let i = 0; i < (W*H)/(dpr*dpr*26); i++) {
+          const l = 40 + Math.floor(Math.random()*145);
+          g.fillStyle = `rgba(${l},${l+8},${l+20},${0.14+Math.random()*0.25})`;
+          g.fillRect(Math.random()*W, Math.random()*H, 2*dpr, 2*dpr);
+        }
+        return c;
+      });
+    }
+
+    window.addEventListener('resize', () => {
+      if (state.stage === 2) resizeArenaCanvas();
+      else if (state.stage === 3) renderSummary();
+    });
+
+    function prepareNextTrialWithFixation() {
+      if (!state.isSessionActive) return;
+      if (state.currentTrialIndex >= state.totalTrialsPlanned) {
+        completeSessionBlock();
+        return;
+      }
+
+      clearTimeout(state.fixationTimer);
+      state.phase = 'fixation';
+      state.currentTrialIndex++;
+
+      const nextTrigram = TRIGRAMS[Math.floor(Math.random() * TRIGRAMS.length)];
+      document.getElementById('hud-target-trigram').textContent = nextTrigram;
+      document.getElementById('arena-trial-counter').textContent = `Trial ${state.currentTrialIndex}/${state.totalTrialsPlanned}`;
+
+      const pill = document.getElementById('trial-feedback-pill');
+      pill.textContent = 'FIXE (+)';
+      pill.className = 'px-2.5 py-0.5 rounded font-bold bg-slate-900 text-sky-300 border border-sky-500/30';
+
+      state.fixationTimer = setTimeout(() => {
+        launchTrialStimulus(nextTrigram);
+      }, 400);
+    }
+
+    function launchTrialStimulus(trigram) {
+      const canvas = document.getElementById('arena-canvas');
+      const dpr = window.devicePixelRatio || 1;
+      const w = canvas.width / dpr;
+      const h = canvas.height / dpr;
+
+      // 70% Signal Present in Q1..Q4, 30% Catch Trial (Pure Noise)
+      const targetQuadrant = state.schedule[state.currentTrialIndex - 1];
+      const isSignalPresent = targetQuadrant > 0;
+
+      const halfW = w / 2;
+      const halfH = h / 2;
+      const padX = Math.min(48, halfW * 0.28);
+      const padY = Math.min(34, halfH * 0.25);
+
+      let minX = padX, maxX = halfW - padX;
+      let minY = padY, maxY = halfH - padY;
+
+      if (targetQuadrant === 2 || targetQuadrant === 4) {
+        minX = halfW + padX;
+        maxX = w - padX;
+      }
+      if (targetQuadrant === 3 || targetQuadrant === 4) {
+        minY = halfH + padY;
+        maxY = h - padY;
+      }
+
+      const centerX = minX + Math.random() * Math.max(15, maxX - minX);
+      const centerY = minY + Math.random() * Math.max(15, maxY - minY);
+
+      // Scale distractor density proportionally to canvas area
+      const distractorCount = Math.max(75, Math.min(130, Math.floor((w * h) / 1450)));
+      const distractors = [];
+      for (let i = 0; i < distractorCount; i++) {
+        distractors.push({
+          char: DISTRACTOR_CHARS[Math.floor(Math.random() * DISTRACTOR_CHARS.length)],
+          x: 16 + Math.random() * Math.max(20, w - 32),
+          y: 16 + Math.random() * Math.max(20, h - 32),
+          rot: (Math.random() - 0.5) * 0.46,
+          occOffsetX: (Math.random() - 0.5) * 9,
+          occOffsetY: (Math.random() - 0.5) * 9,
+          decoy: Math.random() < 0.08
+        });
+      }
+
+      // Target trigram shares identical typography, color, rotation and occlusion
+      const charSpacing = w < 380 ? 16 : 18;
+      const targetChars = trigram.split('').map((ch, idx) => ({
+        char: ch,
+        x: centerX + (idx - 1) * charSpacing,
+        y: centerY + (Math.random() - 0.5) * 2,
+        rot: (Math.random() - 0.5) * 0.46,
+        occOffsetX: (Math.random() - 0.5) * 9,
+        occOffsetY: (Math.random() - 0.5) * 9
+      }));
+
+      state.currentTrial = {
+        isSignalPresent,
+        targetQuadrant,
+        trigram,
+        targetChars,
+        distractors,
+        fontSize: w < 380 ? 19 : 21
+      };
+
+      state.phase = 'stimulus';
+      state.stimulusOnsetTime = performance.now();
+
+      const pill = document.getElementById('trial-feedback-pill');
+      pill.textContent = 'BUSQUE';
+      pill.className = 'px-2.5 py-0.5 rounded font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
+    }
+
+    function renderArenaLoop() {
+      if (state.stage !== 2 || !state.isSessionActive) {
+        state.animFrameId = null;
+        return;
+      }
+
+      const canvas = document.getElementById('arena-canvas');
+      const ctx = canvas.getContext('2d');
+      const dpr = window.devicePixelRatio || 1;
+      const w = canvas.width / dpr;
+      const h = canvas.height / dpr;
+
+      ctx.save();
+      ctx.scale(dpr, dpr);
+
+      state.frame = (state.frame || 0) + 1;
+      if (state.grain) ctx.drawImage(state.grain[(state.frame >> 1) % state.grain.length], 0, 0, w, h);
+
+      if (state.phase === 'fixation') {
+        const cx = w / 2;
+        const cy = h / 2;
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(cx - 12, cy);
+        ctx.lineTo(cx + 12, cy);
+        ctx.moveTo(cx, cy - 12);
+        ctx.lineTo(cx, cy + 12);
+        ctx.stroke();
+      } else if (state.phase === 'stimulus' && state.currentTrial) {
+        renderCamouflagedField(ctx, state.currentTrial);
+      }
+
+      ctx.restore();
+      state.animFrameId = requestAnimationFrame(renderArenaLoop);
+    }
+
+    function drawCamouflagedChar(ctx, item, fontSize, alpha, occlusionStrength) {
+      ctx.save();
+      ctx.translate(item.x, item.y);
+      ctx.rotate(item.rot);
+      ctx.font = `600 ${fontSize}px "JetBrains Mono", monospace`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = `rgba(203, 213, 225, ${alpha})`;
+      ctx.fillText(item.char, 0, 0);
+
+      if (occlusionStrength > 0.15) {
+        ctx.fillStyle = '#05080f';
+        ctx.fillRect(item.occOffsetX - 2, item.occOffsetY - 6, 3.2, 12 * occlusionStrength);
+      }
+      ctx.restore();
+    }
+
+    function renderCamouflagedField(ctx, trial) {
+      const snr = state.snrPercent / 100;
+      const baseAlpha = 0.34;
+      const targetAlpha = Math.min(0.88, baseAlpha + snr * 0.42);
+      const occlusionStrength = Math.max(0.2, 1.0 - snr);
+
+      for (let i = 0; i < trial.distractors.length; i++) {
+        drawCamouflagedChar(ctx, trial.distractors[i], trial.fontSize, trial.distractors[i].decoy ? targetAlpha : baseAlpha, occlusionStrength);
+      }
+
+      if (trial.isSignalPresent) {
+        for (let j = 0; j < trial.targetChars.length; j++) {
+          drawCamouflagedChar(ctx, trial.targetChars[j], trial.fontSize, targetAlpha, occlusionStrength);
+        }
+      }
+    }
+
+    /**
+     * DIRECT TOUCH ON CANVAS QUADRANTS, BUTTONS & KEYBOARD SHORTCUTS
+     */
+    document.getElementById('arena-canvas').addEventListener('click', (e) => {
+      if (!state.isSessionActive || state.phase !== 'stimulus' || !state.currentTrial) return;
+      const rect = e.target.getBoundingClientRect();
+      const clickX = e.clientX - rect.left;
+      const clickY = e.clientY - rect.top;
+      const isRight = clickX >= rect.width / 2;
+      const isBottom = clickY >= rect.height / 2;
+      const clickedQuad = !isBottom ? (!isRight ? 1 : 2) : (!isRight ? 3 : 4);
+      submitQuadrantResponse(clickedQuad);
+    });
+
+    function submitQuadrantResponse(quadrant) {
+      if (!state.isSessionActive || state.phase !== 'stimulus') return;
+      const rt = Math.round(performance.now() - state.stimulusOnsetTime);
+      const trial = state.currentTrial;
+      recordTrialOutcome({
+        userSaidPresent: true,
+        isCorrectLocation: trial.isSignalPresent && (quadrant === trial.targetQuadrant),
+        rt
+      });
+    }
+
+    function submitCatchResponse() {
+      if (!state.isSessionActive || state.phase !== 'stimulus') return;
+      const rt = Math.round(performance.now() - state.stimulusOnsetTime);
+      recordTrialOutcome({
+        userSaidPresent: false,
+        isCorrectLocation: false,
+        rt
+      });
+    }
+
+    window.addEventListener('keydown', (e) => {
+      if (state.stage !== 2 || !state.isSessionActive || state.phase !== 'stimulus') return;
+      if (e.key === '1') { e.preventDefault(); submitQuadrantResponse(1); }
+      else if (e.key === '2') { e.preventDefault(); submitQuadrantResponse(2); }
+      else if (e.key === '3') { e.preventDefault(); submitQuadrantResponse(3); }
+      else if (e.key === '4') { e.preventDefault(); submitQuadrantResponse(4); }
+      else if (e.code === 'Space' || e.key.toLowerCase() === 'n') {
+        e.preventDefault();
+        submitCatchResponse();
+      }
+    });
+
+    function recordTrialOutcome({ userSaidPresent, isCorrectLocation, rt }) {
+      state.phase = 'feedback';
+      const trial = state.currentTrial;
+
+      let sdtType = '';
+      let isSuccess = false;
+
+      if (trial.isSignalPresent && userSaidPresent && isCorrectLocation) {
+        sdtType = 'HIT';
+        isSuccess = true;
+      } else if (trial.isSignalPresent && (!userSaidPresent || !isCorrectLocation)) {
+        sdtType = 'MISS';
+        isSuccess = false;
+      } else if (!trial.isSignalPresent && userSaidPresent) {
+        sdtType = 'FALSE_ALARM';
+        isSuccess = false;
+      } else {
+        sdtType = 'CORRECT_REJECTION';
+        isSuccess = true;
+      }
+
+      triggerHaptic(isSuccess ? 14 : [25, 35, 25]);
+
+      // 2 acertos descem, 1 erro sobe; só trials com sinal
+      const presented = state.snrPercent;
+      const stepSize = state.currentTrialIndex < 5 ? 5 : 2.5;
+      if (trial.isSignalPresent && isSuccess) {
+        state.consecutiveHits++;
+        if (state.consecutiveHits >= 2) {
+          state.snrPercent = Math.max(8, Math.round((state.snrPercent - stepSize) * 10) / 10);
+          state.consecutiveHits = 0;
+        }
+      } else if (trial.isSignalPresent) {
+        state.consecutiveHits = 0;
+        state.snrPercent = Math.min(85, Math.round((state.snrPercent + stepSize) * 10) / 10);
+      }
+
+      if (state.snrPercent < state.minSnrReached) {
+        state.minSnrReached = state.snrPercent;
+      }
+      state.snrHistory.push(state.snrPercent);
+      document.getElementById('arena-snr-value').textContent = `SNR ${state.snrPercent}%`;
+
+      state.trialsLog.push({
+        trial: state.currentTrialIndex,
+        regime: state.regime,
+        signalPresent: trial.isSignalPresent,
+        sdtType,
+        isSuccess,
+        snrPercent: presented,
+        rt
+      });
+
+      const pill = document.getElementById('trial-feedback-pill');
+      const badges = {
+        HIT: { text: `ACERTO • ${rt}ms`, cls: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40' },
+        CORRECT_REJECTION: { text: `CATCH OK • ${rt}ms`, cls: 'bg-sky-500/20 text-sky-300 border-sky-500/40' },
+        MISS: { text: `ESTAVA EM Q${trial.targetQuadrant}`, cls: 'bg-amber-500/20 text-amber-300 border-amber-500/40' },
+        FALSE_ALARM: { text: `FALSO ALARME`, cls: 'bg-rose-500/20 text-rose-300 border-rose-500/40' }
+      };
+      pill.textContent = badges[sdtType].text;
+      pill.className = `px-2.5 py-0.5 rounded font-bold border ${badges[sdtType].cls}`;
+
+      state.feedbackTimer = setTimeout(() => {
+        prepareNextTrialWithFixation();
+      }, 520);
+    }
+
+    /**
+     * =========================================================================
+     * SDT MATHEMATICS, UNIFIED SCORE (0-100) & INTELLIGENT DIAGNOSIS ENGINE
+     * =========================================================================
+     */
+    function computeGameSummary(trials) {
+      const correct = trials.filter(t => t.isSuccess).length;
+      const hits = trials.filter(t => t.sdtType === 'HIT').length;
+      const misses = trials.filter(t => t.sdtType === 'MISS').length;
+      const falseAlarms = trials.filter(t => t.sdtType === 'FALSE_ALARM').length;
+      const correctRejections = trials.filter(t => t.sdtType === 'CORRECT_REJECTION').length;
+      const reactionTimes = trials.map(t => t.rt).filter(rt => Number.isFinite(rt) && rt >= 0 && rt < 10000);
+      const meanRt = reactionTimes.length ? Math.round(reactionTimes.reduce((sum, rt) => sum + rt, 0) / reactionTimes.length) : 0;
+      return {
+        trials: trials.length,
+        correct,
+        accuracy: trials.length ? Math.round((correct / trials.length) * 100) : 0,
+        hits,
+        misses,
+        falseAlarms,
+        correctRejections,
+        meanRt
+      };
+    }
+
+    function finishBlockEarly() {
+      clearTimeout(state.fixationTimer);
+      clearInterval(state.timerInterval);
+      if (state.trialsLog.length < 8) {
+        abortSession('A rodada foi encerrada antes de 8 respostas e não foi salva.');
+        switchStage(1);
+        return;
+      }
+      completeSessionBlock();
+    }
+
+    function completeSessionBlock() {
+      if (!state.isSessionActive) return;
+      clearTimeout(state.feedbackTimer);
+      clearTimeout(state.fixationTimer);
+      clearInterval(state.timerInterval);
+      state.isSessionActive = false;
+      state.phase = 'idle';
+      stopAudioStream(true);
+
+      const summary = computeGameSummary(state.trialsLog);
+      const record = {
+        id: Math.max(0, ...state.sessionHistory.map(h => h.id || 0)) + 1,
+        date: new Date().toLocaleDateString('pt-BR'),
+        regime: state.regime,
+        summary
+      };
+      state.sessionHistory.push(record);
+      saveStoredHistory();
+      showToast(`Rodada concluída: ${summary.correct}/${summary.trials} respostas corretas.`, 'success');
+      switchStage(3);
+    }
+
+    function renderSummary() {
+      const history = state.sessionHistory;
+      const empty = document.getElementById('summary-empty');
+      const stats = document.getElementById('summary-stats');
+      const mode = document.getElementById('summary-mode');
+      const tbody = document.getElementById('history-tbody');
+      tbody.textContent = '';
+
+      if (history.length === 0) {
+        empty.classList.remove('hidden');
+        stats.classList.add('hidden');
+        mode.classList.add('hidden');
+        const row = document.createElement('tr');
+        const cell = document.createElement('td');
+        cell.colSpan = 5;
+        cell.className = 'py-6 text-center text-slate-500 font-sans';
+        cell.textContent = 'Nenhuma rodada concluída ainda.';
+        row.appendChild(cell);
+        tbody.appendChild(row);
+        return;
+      }
+
+      empty.classList.add('hidden');
+      stats.classList.remove('hidden');
+      stats.classList.add('grid');
+      mode.classList.remove('hidden');
+      const current = history[history.length - 1];
+      const summary = current.summary;
+      const labels = { A: 'Ruído rosa', B: 'Estática modulada', C: 'Silêncio' };
+      document.getElementById('summary-correct').textContent = `${summary.correct}/${summary.trials}`;
+      document.getElementById('summary-trials').textContent = String(summary.trials);
+      document.getElementById('summary-accuracy').textContent = `${summary.accuracy}%`;
+      document.getElementById('summary-hits').textContent = `${summary.hits} de ${summary.hits + summary.misses}`;
+      document.getElementById('summary-rt').textContent = `${summary.meanRt} ms`;
+      mode.textContent = `Modo de som: ${labels[current.regime] || '—'}`;
+
+      [...history].reverse().forEach(item => {
+        const row = document.createElement('tr');
+        const values = [
+          item.date || '—',
+          labels[item.regime] || '—',
+          `${item.summary.correct}/${item.summary.trials}`,
+          `${item.summary.hits} de ${item.summary.hits + item.summary.misses}`,
+          `${item.summary.meanRt} ms`
+        ];
+        values.forEach(value => {
+          const cell = document.createElement('td');
+          cell.className = 'py-2 px-2';
+          cell.textContent = value;
+          row.appendChild(cell);
+        });
+        tbody.appendChild(row);
+      });
+    }
+
+    function clearStoredHistory() {
+      if (!window.confirm('Apagar o histórico local deste jogo neste navegador?')) return;
+      try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
+      state.sessionHistory = [];
+      updateHistoryBadges();
+      renderSummary();
+      showToast('Histórico local apagado.', 'success');
+    }
+
+    // Initialize persisted history on page load
+    window.addEventListener('DOMContentLoaded', loadStoredHistory);
+  </script>
+
+</body>
+</html>
